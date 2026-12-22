@@ -122,7 +122,7 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 float woodRing(vec3 p){float d=length(p.yz+vec2(n3(p*vec3(1.6,3.,3.)),n3(p*vec3(1.6,3.,3.)+9.))*.16);float r=fract(d*24.+n3(p*vec3(2.,9.,9.))*.7);return smoothstep(0.,.72,r)*(1.-smoothstep(.86,1.,r));}
 `;
 function woodMat(){
-  const m=new T.MeshPhysicalMaterial({roughness:.58,clearcoat:.12,clearcoatRoughness:.45,envMapIntensity:.62,morphTargets:true,morphNormals:true});
+  const m=new T.MeshPhysicalMaterial({roughness:.58,clearcoat:SOFT?0:.12,clearcoatRoughness:.45,envMapIntensity:.62,morphTargets:true,morphNormals:true});
   m.onBeforeCompile=s=>{
     s.vertexShader='attribute vec3 woodA;attribute vec3 woodB;varying vec3 vWood;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWood=mix(woodA,woodB,clamp(morphTargetInfluences[0],0.,1.));');
     s.fragmentShader=GLSL+s.fragmentShader
@@ -157,7 +157,11 @@ function build(A,B){
 /* ---------- Szene ---------- */
 const hero=document.getElementById('hero');if(!hero)return;
 const scene=new T.Scene(),model=new T.Group();scene.add(model);
-const ren=new T.WebGLRenderer({antialias:true,alpha:true});hero.prepend(ren.domElement);
+/* Rechnet der Browser 3D ohne Grafikkarte (Hardwarebeschleunigung aus)? */
+const SOFT=(()=>{const g=document.createElement('canvas').getContext('webgl');if(!g)return false;
+  const x=g.getExtension('WEBGL_debug_renderer_info'),n=x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'';g.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|software|warp|basic render/i.test(n)})();
+const ren=new T.WebGLRenderer({antialias:!SOFT,alpha:true});hero.prepend(ren.domElement);
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.92;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
 const small=()=>innerWidth<=900;
 { /* Fotostudio als Umgebung: große weiche Lichtflächen */
@@ -219,8 +223,16 @@ function pose(p,time){
   chips.visible=p>.05&&p<.99;chips.instanceMatrix.needsUpdate=true;
   model.rotation.y=lerp(-.98,-.52+2*PI,ease(clamp(p)))+sx*.12+Math.sin(time*.45)*.16*clamp((p-.9)*10);
 }
+/* Qualitätsstufen (Auflösung). Langsame Geräte rutschen automatisch herunter,
+   die letzte Stufe zeigt nur noch den fertigen Stuhl als Standbild. */
+const STUFEN=[2,1,.75,.5];let stufe=0;
+function setStufe(n){
+  stufe=n;hero.dataset.stufe=n;
+  const s=[2048,2048,1024,512][n];if(key.shadow.mapSize.x>s){key.shadow.mapSize.set(s,s);if(key.shadow.map){key.shadow.map.dispose();key.shadow.map=null}}
+  size();
+}
 function size(){
-  const w=hero.clientWidth,h=hero.clientHeight,a=w/h;ren.setPixelRatio(Math.min(devicePixelRatio,small()?1.5:2));ren.setSize(w,h,false);cam.aspect=a;
+  const w=hero.clientWidth,h=hero.clientHeight,a=w/h;ren.setPixelRatio(Math.min(devicePixelRatio,small()?Math.min(1.5,STUFEN[stufe]):STUFEN[stufe]));ren.setSize(w,h,false);cam.aspect=a;
   const mob=small();cam.userData.d=mob?Math.max(6,3.9/a):Math.max(5,7.2/a);
   if(mob)cam.setViewOffset(w,h,0,-h*.2,w,h);else cam.setViewOffset(w,h,-w*.21,0,w,h);
   cam.updateProjectionMatrix();
@@ -231,14 +243,26 @@ const DUR=[3.4,4.8,6.5,4.4],TOT=DUR.reduce((a,b)=>a+b);
 const prog=t=>{t%=TOT;if(t<DUR[0])return 0;t-=DUR[0];if(t<DUR[1])return t/DUR[1];t-=DUR[1];if(t<DUR[2])return 1;return 1-(t-DUR[2])/DUR[3]};
 let clock=0,wall=0,last=0,raf=0,seen=true;
 addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1}});
-const draw=p=>{view();pose(p,wall);ren.render(scene,cam)};
-size();
+let bild=0;
+const draw=p=>{view();pose(p,wall);if(stufe===3){ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=bild++%3===0}else ren.shadowMap.autoUpdate=true;ren.render(scene,cam)};
+setStufe(SOFT?3:0);
+const standbild=()=>{stufe=1;hero.dataset.stufe='standbild';size();draw(1);addEventListener('resize',()=>{size();draw(1)})};
 if(matchMedia('(prefers-reduced-motion: reduce)').matches){
   /* Wer Animationen abgeschaltet hat, sieht den fertigen Stuhl als Standbild */
-  draw(1);addEventListener('resize',()=>{size();draw(1)});
+  standbild();
 }else{
-  const loop=now=>{raf=requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,now-last)/1000);last=now;clock+=dt;wall+=dt;draw(prog(clock))};
-  const go=()=>{cancelAnimationFrame(raf);if(seen){last=performance.now();raf=requestAnimationFrame(loop)}};
+  /* Alle paar Bilder messen: Median zu langsam -> eine Stufe leichter */
+  let mess=[],warm=12,aus=false;
+  const pruefe=ms=>{
+    if(warm>0){warm--;return false}
+    mess.push(ms);if(mess.length<24)return false;
+    const med=mess.sort((a,b)=>a-b)[12];mess=[];
+    if(stufe<3&&med>25){setStufe(stufe+1);warm=6}
+    else if(stufe===3&&med>75){aus=true;cancelAnimationFrame(raf);removeEventListener('resize',size);standbild();return true}
+    return false;
+  };
+  const loop=now=>{raf=requestAnimationFrame(loop);const ms=Math.max(0,now-last),dt=Math.min(.1,ms/1000);last=now;if(pruefe(ms))return;clock+=dt;wall+=dt;draw(prog(clock))};
+  const go=()=>{cancelAnimationFrame(raf);if(seen&&!aus){mess=[];warm=Math.max(warm,3);last=performance.now();raf=requestAnimationFrame(loop)}};
   addEventListener('resize',size);
   /* Nur rechnen, solange der Header zu sehen ist */
   new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;go()}).observe(hero);
