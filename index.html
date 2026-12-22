@@ -57,85 +57,69 @@
 
 
     /* =====================================================
-       HERO VIDEO ALS HINTERGRUND
+       HERO: 3D-Animation (assets/hero3d.js)
        ===================================================== */
 
     .hero {
-      position: relative !important;
-      overflow: hidden !important;
+      background: radial-gradient(90% 85% at 70% 45%, #c9a77c 0, #a37f57 38%, #6d4c30 74%, #46291a 100%);
     }
 
-    /* Video liegt ganz hinten im Hero und überdeckt den bisherigen Hintergrund. */
-    .hero-video {
-      position: absolute !important;
-
-      /* Etwas größer als der Hero, die Außenbereiche werden abgeschnitten. */
-      width: 115% !important;
-      height: 115% !important;
-
-      left: -7.5% !important;
-      top: -7.5% !important;
-
-      max-width: none !important;
-
-      object-fit: cover !important;
-
-      /* Verschiebung nach oben: der untere Bereich mit dem
-         Luna-AI-Watermark wird stärker abgeschnitten. */
-      object-position: center 42% !important;
-
-      z-index: 0 !important;
-      display: block !important;
-      pointer-events: none !important;
+    .hero:before {
+      display: none;
     }
 
-
-    /* =====================================================
-       DUNKLE VIDEO-EBENE
-       ===================================================== */
-
-    .hero-video-overlay {
-      position: absolute !important;
-      inset: 0 !important;
-
-      /* Nur leicht abdunkeln, damit der Text gut lesbar bleibt. */
-      background: rgba(0, 0, 0, 0.16) !important;
-
-      z-index: 1 !important;
-      pointer-events: none !important;
+    .hero canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
     }
-
-
-    /* =====================================================
-       HERO-INHALT ÜBER DEM VIDEO
-       ===================================================== */
 
     .hero .tx {
-      position: relative !important;
-      z-index: 3 !important;
+      z-index: 2;
     }
 
-    /* Die alten drei Stuhl-Bilder werden ausgeblendet,
-       weil das Video jetzt den kompletten Hero bildet. */
-    .hero .trio {
-      display: none !important;
+    .hero .tx > * {
+      max-width: min(620px, 46vw);
     }
 
+    .hero h1 {
+      font-size: clamp(38px, 5vw, 76px);
+      text-wrap: balance;
+    }
 
-    /* =====================================================
-       VIDEO AUF KLEINEREN BILDSCHIRMEN
-       ===================================================== */
+    .hero .btn {
+      background: #b3561b;
+    }
 
-    @media (max-width: 700px) {
+    /* Ersatz ohne WebGL */
+    .hero.foto {
+      background: linear-gradient(90deg, rgba(34,16,6,.7), rgba(34,16,6,.15)), url("images/hero.jpg") center / cover;
+    }
 
-      .hero-video {
-        width: 125% !important;
-        height: 125% !important;
+    @media (max-width: 900px) {
 
-        left: -12.5% !important;
-        top: -12.5% !important;
+      .hero {
+        height: 750px;
+        background: radial-gradient(120% 60% at 50% 66%, #c9a77c 0, #a37f57 40%, #6d4c30 76%, #46291a 100%);
+      }
 
-        object-position: center 40% !important;
+      .hero .tx {
+        padding: 36px 22px 0;
+      }
+
+      .hero .tx > * {
+        max-width: 100%;
+      }
+
+      .hero p {
+        font-size: 16px;
+      }
+
+      .hero h1 {
+        font-size: clamp(32px, 9vw, 56px);
+        margin-bottom: 22px;
       }
 
     }
@@ -152,25 +136,10 @@
 
 
   <!-- =====================================================
-       HERO (Video ist der Hintergrund)
+       HERO (3D-Animation: Ente wird Stuhl)
        ===================================================== -->
 
-  <div class="hero" data-bg="hero:0">
-
-    <video
-      class="hero-video"
-      autoplay
-      muted
-      loop
-      playsinline
-      preload="auto"
-    >
-      <source src="assets/adironduck.mp4" type="video/mp4">
-      Dein Browser unterstützt keine HTML5-Videos.
-    </video>
-
-    <!-- Leichte Abdunklung -->
-    <div class="hero-video-overlay"></div>
+  <div class="hero" id="hero">
 
     <!-- Hero-Text -->
     <div class="tx">
@@ -188,13 +157,6 @@
         Jetzt entdecken
       </a>
 
-    </div>
-
-    <!-- Ursprüngliche Stühle: bleiben im HTML erhalten, werden aber ausgeblendet -->
-    <div class="trio">
-      <img data-chair="nordic:.5" alt="">
-      <img data-chair="navy:.15" alt="">
-      <img data-chair="teak:-.3" alt="">
     </div>
 
   </div>
@@ -351,6 +313,8 @@
 
 <script src="assets/chair3d.js"></script>
 
+<script src="assets/hero3d.js"></script>
+
 
 <script>
 
@@ -398,28 +362,6 @@
 
 </script>
 
-
-<!-- =====================================================
-     VIDEO-KONTROLLE
-     ===================================================== -->
-
-<script>
-
-  const video = document.querySelector('.hero-video');
-
-  if (video) {
-
-    video.addEventListener('loadeddata', function () {
-      console.log('Adironduck-Video wurde geladen.');
-    });
-
-    video.addEventListener('error', function () {
-      console.error('FEHLER: adironduck.mp4 konnte nicht geladen werden.');
-    });
-
-  }
-
-</script>
 
 
 </body>
